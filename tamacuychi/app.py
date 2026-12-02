@@ -339,6 +339,10 @@ def main():
         accion("🧹  Recoger cacas (%d)" % total_cacas, manada.recoger_cacas, bool(total_cacas))
         accion("➕  Añadir otra cobaya (%d/%d)" % (n, MAX_COBAYAS), anadir_cobaya,
                not manada.llena)
+        sigue = menu.addAction("🖱  Seguir el ratón")
+        sigue.setCheckable(True)
+        sigue.setChecked(manada.modo_raton)
+        sigue.toggled.connect(manada.poner_modo_raton)
         menu.addSeparator()
 
         tam = menu.addMenu("Tamaño")

@@ -32,9 +32,10 @@ REPOSO, ANDAR, COMIENDO, FELIZ, CUI, POPCORN = "reposo", "andar", "comiendo", "f
 COGIDA, CAYENDO, ATERRIZA, NEGAR = "cogida", "cayendo", "aterriza", "negar"
 YENDO_A_DORMIR, DURMIENDO, DESPERTANDO = "yendo_a_dormir", "durmiendo", "despertando"
 PERSEGUIR, HUIR, SALUDO = "perseguir", "huir", "saludo"     # con otras cobayas
+SEGUIR, MIRAR, SALTAR = "seguir", "mirar", "saltar"          # modo "seguir el ratón"
 
 OCUPADA = (COMIENDO, POPCORN, COGIDA, CAYENDO, YENDO_A_DORMIR, DURMIENDO, DESPERTANDO, NEGAR,
-           PERSEGUIR, HUIR, SALUDO)
+           PERSEGUIR, HUIR, SALUDO, SALTAR)
 
 COL_SACIEDAD = QColor(240, 140, 50)
 COL_FELICIDAD = QColor(250, 120, 170)
@@ -66,6 +67,9 @@ class Cobaya(QWidget):
         self.e = escala
         self._al_llegar = None         # qué hacer al terminar de andar
         self._pareja = None            # otra cobaya con la que juega o se saluda
+        self._mira_raton = "frente"    # hacia dónde mira en el modo ratón
+        self._prox_salto = 0.0
+        self._prox_susto = 0.0
         self._ajustar_tamano()
         self.menu_fn = None            # lo pone app.py
         self._mascara_x11 = QGuiApplication.platformName() == "xcb"
@@ -250,11 +254,13 @@ class Cobaya(QWidget):
 
         # Cuantos menos fotogramas, menos CPU: 60 por segundo solo al saltar o caer
         est = self.estado
-        if est in (POPCORN, CAYENDO, COGIDA, PERSEGUIR, HUIR):
+        if est in (POPCORN, CAYENDO, COGIDA, PERSEGUIR, HUIR, SALTAR):
             intervalo = 16
         elif est == DURMIENDO:
             intervalo = 120
-        elif est == ANDAR or self._particulas or est not in (REPOSO, CUI):
+        elif est == MIRAR:
+            intervalo = 50
+        elif est in (ANDAR, SEGUIR) or self._particulas or est not in (REPOSO, CUI):
             intervalo = 40
         else:
             intervalo = 80
@@ -265,16 +271,20 @@ class Cobaya(QWidget):
 
     def _comportamiento(self, ahora):
         """Cosas que pasan solas: cui, pedir comida, cola de archivos."""
-        libre = self.estado in (REPOSO, ANDAR, FELIZ)
+        libre = self.estado in (REPOSO, ANDAR, FELIZ, SEGUIR, MIRAR)
         if self._cola and libre:
             self._siguiente_archivo()
             return
+        if self.manada is not None and self.manada.siguiendo():
+            self._con_raton(ahora)
+        elif self.estado in (SEGUIR, MIRAR):
+            self._cambiar(REPOSO, random.uniform(1, 3))
         if ahora >= self._prox_cui:
             hambre = self.m.hambrienta
             self._prox_cui = ahora + (random.uniform(15, 35) if hambre else random.uniform(60, 180))
             if self.estado in (REPOSO, ANDAR):
                 self.cui()
-            elif self.estado == POPCORN:
+            elif self.estado in (POPCORN, SEGUIR, MIRAR):
                 self.cui(solo_sonido=True)
         if self.m.hambrienta and self.estado == REPOSO and ahora >= self._prox_pedir and not self._bocadillo:
             self._prox_pedir = ahora + 9
@@ -293,6 +303,8 @@ class Cobaya(QWidget):
         if self.m.cansada and not self.m.durmiendo:
             self.decir("zzz...", dur=1.5)
             self.dormir()
+            return
+        if self.manada is not None and self.manada.siguiendo():
             return
         r = random.random()
         feliz = self.m.felicidad > 85 and self.m.energia > 50
@@ -350,6 +362,122 @@ class Cobaya(QWidget):
     def _avisar(self, evento):
         if self.manada is not None:
             self.manada.aviso(evento, self)
+
+    # --- modo "seguir el ratón" -------------------------------------------------
+    def _con_raton(self, ahora):
+        """Decide qué hacer con el cursor: seguirlo, mirarlo, saltar a por él o asustarse."""
+        if self.estado not in (REPOSO, ANDAR, SEGUIR, MIRAR) or self._oliendo \
+                or self._al_llegar is not None or self.m.durmiendo:
+            return
+        e = self.e
+        pos, vel = self.manada.raton()
+        g = self._pantalla()
+        if not g.contains(pos):
+            if self.estado in (SEGUIR, MIRAR):
+                self._cambiar(REPOSO, 2)
+            return
+        cx, cy = pos.x(), pos.y()
+        # susto: el cursor pasa como un rayo muy cerca
+        cerca = abs(cx - self.px) < 26 * e and self.py - 50 * e < cy <= self.py + 4
+        if vel > 1800 and cerca and ahora >= self._prox_susto:
+            self._prox_susto = ahora + 4
+            lejos = 1 if self.px >= cx else -1
+            self.vx, self.vy = lejos * 90 * e, -170 * e
+            self.decir("¡!", dur=1.2)
+            self.snd.tocar("salto")
+            self._cambiar(CAYENDO)
+            return
+        lo, hi = self._limites_x()
+        objetivo = min(max(cx + self.manada.puesto(self), lo), hi)
+        margen = 3 * e if self.estado == SEGUIR else 8 * e
+        if abs(objetivo - self.px) > margen:
+            self._objetivo = objetivo
+            if self.estado != SEGUIR:
+                self._cambiar(SEGUIR)
+            return
+        if self.estado != MIRAR:
+            self._cambiar(MIRAR)
+            self._prox_salto = ahora + random.uniform(1.0, 2.5)
+        # hacia dónde mira
+        alto = self.py - cy
+        if abs(cx - self.px) > 8 * e:
+            self.dir = 1 if cx > self.px else -1
+            self._mira_raton = "lado"
+        elif alto > 34 * e:
+            self._mira_raton = "arriba"
+        else:
+            self._mira_raton = "frente"
+        # saltar a por el cursor si lo tiene encima y quieto
+        alcance = 34 * e + 220 * max(e / 4, 0.8)
+        if ahora >= self._prox_salto and vel < 200 and 30 * e < alto < alcance \
+                and abs(cx - self.px) < 40 * e and not self.m.muy_cansada:
+            self._prox_salto = ahora + random.uniform(2.0, 4.0)
+            self._saltar_a(cx, alto)
+
+    def _act_seguir(self, dt, ahora):
+        dx = self._objetivo - self.px
+        if abs(dx) < 1:
+            return
+        self.dir = 1 if dx > 0 else -1
+        # cuanto más lejos, más corre
+        vel = min(64 * self.e, 14 * self.e + abs(dx) * 1.6)
+        self._vel_seguir = vel
+        paso = min(abs(dx), vel * dt)
+        self.px += self.dir * paso
+        self.py = self._suelo()
+
+    def _act_mirar(self, dt, ahora):
+        if ahora >= self._prox_parpadeo:
+            self._parpadeo = ahora + 0.15
+            self._prox_parpadeo = ahora + random.uniform(2.0, 5.0)
+
+    def _saltar_a(self, cx, alto):
+        g = self._pantalla()
+        lo, hi = self._limites_x()
+        x1 = min(max(cx + (cx - self.px) * 0.3, lo), hi)
+        tope = max(30.0, (self.py - g.top()) - self.height())
+        # a veces se queda corta (y a veces se pasa): no siempre lo pilla
+        h = min(max((alto - 24 * self.e) * random.uniform(0.6, 1.15), 20.0), tope)
+        self._salto = {"x0": self.px, "x1": x1, "h": h, "dur": 0.24 + 0.034 * math.sqrt(h),
+                       "t": 0.0, "dir": 1 if x1 >= self.px else -1, "suelo": self._suelo(x1),
+                       "y0": self.py, "pillado": False}
+        self.snd.tocar("salto")
+        self._cambiar(SALTAR)
+
+    def _act_saltar(self, dt, ahora):
+        s = self._salto
+        if s is None:
+            self._cambiar(REPOSO, 1)
+            return
+        s["t"] = min(s["dur"], s["t"] + dt)
+        u = s["t"] / s["dur"]
+        self.px = s["x0"] + (s["x1"] - s["x0"]) * u
+        base = s["y0"] + (s["suelo"] - s["y0"]) * u
+        self.py = base - 4 * s["h"] * u * (1 - u)
+        # ¿ha tocado el cursor con la cabeza o las patas?
+        if not s["pillado"] and self.manada is not None:
+            pos, _ = self.manada.raton()
+            if abs(pos.x() - self.px) < 12 * self.e and \
+                    self.py - 30 * self.e <= pos.y() <= self.py - 18 * self.e:
+                s["pillado"] = True
+                self.snd.tocar("pop")
+                self.decir("¡pillado!", dur=1.6)
+                for _ in range(3):
+                    self._corazon()
+        if s["t"] >= s["dur"]:
+            self.py = s["suelo"]
+            pillado = s["pillado"]
+            self._salto = None
+            if pillado:
+                self.m.felicidad = min(100.0, self.m.felicidad + 6)
+                self.m.energia = max(0.0, self.m.energia - 1)
+                self.m.guardar()
+                self.mostrar_barras(2)
+                self._cambiar(FELIZ, 1.3)
+            else:
+                if random.random() < 0.3:
+                    self.decir("jo...", dur=1.2)
+                self._cambiar(ATERRIZA)
 
     # --- con otras cobayas ------------------------------------------------------
     def pillapilla(self, otra, persigue):
@@ -765,6 +893,20 @@ class Cobaya(QWidget):
             if ahora < self._mirando:
                 return ("cobaya_mira", 0, False, e, 0, 0)
             return ("cobaya_idle", 1 if ahora < self._parpadeo else 0, False, e, 0, 0)
+        if est == SEGUIR:
+            rapida = getattr(self, "_vel_seguir", 0) > 30 * e
+            return ("cobaya_andar", int(t / (0.07 if rapida else 0.13)), self.dir < 0, e, 0, 0)
+        if est == MIRAR:
+            if self._mira_raton == "lado":
+                return ("cobaya_perfil", 1 if ahora < self._parpadeo else 0, self.dir < 0, e, 0, 0)
+            if self._mira_raton == "arriba":
+                return ("cobaya_colgando", 0, False, e, 0, 0)
+            return ("cobaya_idle", 1 if ahora < self._parpadeo else 0, False, e, 0, 0)
+        if est == SALTAR:
+            s = self._salto
+            if s is None or s["t"] / s["dur"] < 0.5:
+                return ("cobaya_colgando", 0, False, e, 0, 0)
+            return ("cobaya_feliz" if s["pillado"] else "cobaya_idle", 0, False, e, 0, 0)
         if est in (PERSEGUIR, HUIR):
             return ("cobaya_andar", int(t / 0.08), self.dir < 0, e, 0, 0)
         if est == SALUDO:

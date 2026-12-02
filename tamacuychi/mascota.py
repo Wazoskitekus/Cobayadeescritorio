@@ -45,7 +45,8 @@ def _escribir(ruta, datos):
 class Ajustes:
     """Lo que es común a todas las cobayas."""
 
-    _CAMPOS = ("silencio", "escala", "buscar_actualizaciones", "inicio_configurado", "cobayas")
+    _CAMPOS = ("silencio", "escala", "buscar_actualizaciones", "inicio_configurado", "cobayas",
+               "modo_raton")
 
     def __init__(self):
         self.silencio = False
@@ -53,6 +54,7 @@ class Ajustes:
         self.buscar_actualizaciones = True
         self.inicio_configurado = False
         self.cobayas = [0]           # identificadores de las cobayas que viven en el escritorio
+        self.modo_raton = False      # siguen el cursor
         self._ruta = os.path.join(config.carpeta_datos(), "ajustes.json")
         datos = _leer(self._ruta)
         if datos is None:

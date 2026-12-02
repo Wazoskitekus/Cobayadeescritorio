@@ -88,6 +88,17 @@ empiezas una conversación nueva, adjunta este archivo y di en qué quieres segu
 - `Tamacuychi.exe --prueba-actualizacion salida.txt` comprueba la conexión sin
   abrir ventanas; GitHub Actions lo ejecuta con el .exe recién compilado.
 
+## Versión 1.4
+
+- **Modo "Seguir el ratón"** (menú, se guarda en `ajustes.json` como
+  `modo_raton`). Estados nuevos en `ventana.py`: `seguir` (corre hacia su sitio,
+  más rápido cuanto más lejos), `mirar` (de lado o hacia arriba) y `saltar` (salto
+  hacia el cursor; si la cabeza lo toca, "¡pillado!"). Si el cursor pasa muy
+  rápido cerca, se asusta y brinca. Con el ratón quieto 40 s vuelven a su vida
+  normal. La manada lee el cursor (`Manada.raton`, como mucho cada 12 ms) y reparte
+  los sitios en fila (`Manada.puesto`); mientras siguen el ratón no hay
+  pillapilla ni visitas entre ellas.
+
 ## Comportamiento
 
 Clic → popcorning por la pantalla (4–8 saltos de 40–280 px girándose en el

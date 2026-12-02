@@ -63,7 +63,7 @@ python tamacuychi.pyw --rapido
 | Clic en una **caca** | La recoge con destellos (+2 felicidad). |
 | Clic en el **bocadillo de lechuga** | Le das lechuga (+25 saciedad). |
 | Clic mientras **duerme** | Se despierta: sale del heno, se estira y bosteza. |
-| **Clic derecho** (o el icono de la bandeja) | Menú: lechuga, dormir/despertar, jugar, cui, recoger cacas, "ven aquí", nombre, tamaño (por defecto *Pequeña*), sonido, iniciar con Windows y salir. |
+| **Clic derecho** (o el icono de la bandeja) | Menú: lechuga, dormir/despertar, jugar, cui, recoger cacas, "ven aquí", nombre, estilo, accesorios, añadir cobayas, seguir el ratón, tamaño (por defecto *Pequeña*), sonido, iniciar con Windows, actualizaciones y salir. |
 
 Al pasar el ratón por encima aparecen su nombre y tres barras: saciedad (naranja),
 felicidad (rosa) y energía (amarilla). Parpadean en rojo por debajo del 30 %.
@@ -99,6 +99,21 @@ quitarla) y debajo lo común: *Lechuga para todas*, *Llamarlas a todas*, tamaño
 sonido... En el icono de la bandeja hay un submenú por cobaya.
 
 ![Varias cobayas](art/manada.png)
+
+## Seguir el ratón
+
+Clic derecho → **🖱 Seguir el ratón** (se queda guardado). Mientras está activado:
+
+- **Siguen el cursor** por el suelo; corren más cuanto más lejos está. Si hay
+  varias, se colocan en fila alrededor de él.
+- **Lo miran**: se giran hacia el cursor y, si lo tienen encima, miran hacia
+  arriba con las orejas levantadas.
+- **Saltan a cazarlo** si lo dejas quieto encima de ellas (a su alcance). Si lo
+  tocan con la cabeza: "¡pillado!", corazones y +6 de felicidad. A veces se
+  quedan cortas ("jo...").
+- **Se asustan** si pasas el cursor muy rápido junto a ellas: dan un brinco hacia atrás.
+- Si el ratón se queda quieto 40 segundos, **se aburren** y vuelven a lo suyo
+  (andar, dormir, jugar entre ellas) hasta que lo muevas.
 
 ## Estilos y accesorios
 

@@ -12,9 +12,12 @@ Cada cobaya es su propia ventana (ventana.Cobaya) con su propio estado
 - Sueño contagioso: si una se va a dormir, las que tienen sueño también.
 """
 
+import math
 import random
+import time
 
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import QPoint, QTimer
+from PySide6.QtGui import QCursor
 
 from .arte import ESTILOS
 from .mascota import MAX_COBAYAS, Mascota
@@ -27,6 +30,11 @@ class Manada:
         self.ajustes, self.snd, self.dpr = ajustes, sonidos, dpr
         self.cobayas = []
         self.menu_fn = None            # lo pone app.py: fn(cobaya) -> QMenu
+        self.modo_raton = bool(ajustes.modo_raton)
+        self._r_t = 0.0                # última lectura del cursor
+        self._r_pos = QPoint(0, 0)
+        self._r_vel = 0.0
+        self._r_movido = time.monotonic()
         for ident in list(ajustes.cobayas):
             self._crear(Mascota(ident))
         self._reloj = QTimer()
@@ -92,6 +100,49 @@ class Manada:
         for c in self.cobayas:
             c.cerrar()
 
+    # -- modo "seguir el ratón" -----------------------------------------------------
+    RATON_ABURRE = 40.0     # segundos con el ratón quieto hasta que vuelven a lo suyo
+
+    def raton(self):
+        """Posición del cursor y su velocidad (px/s), leídas como mucho cada 12 ms."""
+        t = time.monotonic()
+        if t - self._r_t >= 0.012:
+            pos = QCursor.pos()
+            dt = t - self._r_t if self._r_t else 0.0
+            d = math.hypot(pos.x() - self._r_pos.x(), pos.y() - self._r_pos.y())
+            if dt > 0:
+                self._r_vel = 0.5 * self._r_vel + 0.5 * (d / dt if dt < 0.5 else 0.0)
+            if d > 3:
+                self._r_movido = t
+            self._r_pos, self._r_t = pos, t
+        return self._r_pos, self._r_vel
+
+    def siguiendo(self):
+        """¿Están siguiendo el cursor? (el modo está activo y el ratón se ha movido hace poco)"""
+        if not self.modo_raton:
+            return False
+        self.raton()
+        return time.monotonic() - self._r_movido < self.RATON_ABURRE
+
+    def puesto(self, c):
+        """Se colocan en fila alrededor del cursor, cada una en su sitio."""
+        activas = sorted((o for o in self.cobayas if not o.m.durmiendo
+                          and o.estado not in ("yendo_a_dormir", "despertando")),
+                         key=lambda o: (round(o.px / (4 * o.e)), o.m.ident))
+        if c not in activas:
+            return 0
+        k = activas.index(c)
+        return (k - (len(activas) - 1) / 2) * 36 * c.e
+
+    def poner_modo_raton(self, activo):
+        self.modo_raton = bool(activo)
+        self.ajustes.modo_raton = self.modo_raton
+        self.ajustes.guardar()
+        self._r_movido = time.monotonic()
+        for c in self.cobayas:
+            if c.estado in ("reposo", "andar", "seguir", "mirar") and not c.m.durmiendo:
+                c.decir("¡!" if activo else "vale", dur=1.2)
+
     # -- todas a la vez ------------------------------------------------------------
     def cambiar_escala(self, e):
         self.ajustes.escala = e
@@ -154,7 +205,7 @@ class Manada:
 
     def _social(self):
         """Cada segundo: a ver si a alguna le apetece hacer algo con otra."""
-        if len(self.cobayas) < 2:
+        if len(self.cobayas) < 2 or self.siguiendo():
             return
         for c in self.cobayas:
             if not c.libre or c.estado != "reposo":
